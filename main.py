@@ -55,11 +55,11 @@ class SchedulePreferences:
 
 
 
-def add_user_cal(user:str, Calender:list[list[str]]):
-    with open("User_Calender.txt", "a") as f:
+def add_user_cal(user:str, Calendar:list[list[str]]):
+    with open("User_Calendar.txt", "a") as f:
         f.write(f"{user}\n")
-        for i in range(len(Calender)):
-            f.write(f"{Calender[i]}\n")
+        for i in range(len(Calendar)):
+            f.write(f"{Calendar[i]}\n")
         f.write("------------------\n\n")
 
 def read_user_cal(user:str, cal:list[list[str]]) -> list[list[str]]|None:
@@ -67,7 +67,7 @@ def read_user_cal(user:str, cal:list[list[str]]) -> list[list[str]]|None:
     found:bool=False
     col: int = 0
     row: int = 0
-    with open("User_Calender.txt") as f:
+    with open("User_Calendar.txt") as f:
         for line in f:
             if line.lower()==user.lower():
                 found=True
@@ -96,8 +96,8 @@ def print_preferences(pref: list[str]):
 
 #Mirah Milestone #2: class that shows the calendar (terminal, csv file, and tkinter window)
 class CalendarView:
-    def __init__(self, user_calender: list[list[str]]):
-        self.calendar = user_calender   # the 2D calendar to show
+    def __init__(self, user_calendar: list[list[str]]):
+        self.calendar = user_calendar   # the 2D calendar to show
         self.colours = {}               # course name -> colour for the window
 
     #recursion: finds the longest cell starting at row_index and going down
@@ -167,6 +167,9 @@ class CalendarView:
 
     #interface: shows the calendar as a grid of coloured labels in a tkinter window
     def show_window(self, parent: tk.Tk):
+        self.calendar=course_maker(self.calendar,testCourseList)
+        print_calendar(self.calendar)
+
         window = tk.Toplevel(parent)
         window.title("Your Schedule")
         small_font = ("Arial", 8)
@@ -185,22 +188,28 @@ class CalendarView:
         parent.wait_window(window)   # waits until the window is closed
 
 
+def do_generate():
+    print("[debug] do_generate called")
+    view = CalendarView(calendar)
+    view.show_window(root)
+    print("[debug] show_window returned")
+
 #old function names still work so the rest of the code doesn't break
-def print_calendar(user_calender: list[list[str]]):
-    CalendarView(user_calender).print_grid()
+def print_calendar(user_calendar: list[list[str]]):
+    CalendarView(user_calendar).print_grid()
 
 
-def print_course_summary(user_calender: list[list[str]]):
-    CalendarView(user_calender).print_summary()
+def print_course_summary(user_calendar: list[list[str]]):
+    CalendarView(user_calendar).print_summary()
 
-def print_course_summary(user_calender: list[list[str]]):
+def print_course_summary(user_calendar: list[list[str]]):
     courses_by_day = {}
 
     # column 0 is the time, so days start at column 1
-    for col in range(1, len(user_calender[0])):
-        day = user_calender[0][col].strip()
+    for col in range(1, len(user_calendar[0])):
+        day = user_calendar[0][col].strip()
         courses_by_day[day] = []
-        for row in user_calender[1:]:
+        for row in user_calendar[1:]:
             name = row[col].strip()
             if name != "" and name not in courses_by_day[day]:
                 courses_by_day[day].append(name)
@@ -1058,7 +1067,7 @@ def generate_schedule_menu():
         main_frame,
         text="Generate",
         font=bigFont,
-        command=root.quit,
+        command=do_generate(),
 
     ).grid(row=2, column=1)
 
@@ -1081,29 +1090,22 @@ root.mainloop()
 
 def main():
 
-    course_maker(calendar,testCourseList)
 
     parser = argparse.ArgumentParser(description="used to get the name of the user")
-    parser.add_argument("name", help="what name to save for the calender")
+    parser.add_argument("name", help="what name to save for the calendar", nargs="?", default="student")
     #hafsa's command line option for min break
     parser.add_argument("--min_break", type=int, default=None, help="minimum break between classes in minutes")
     #command line options for exporting to csv
     parser.add_argument("--export", default=None, help="save the calendar to a csv file, example: schedule.csv")
     args = parser.parse_args()
 
-    newCalendar = [row[:] for row in calendar]
-
-    view = CalendarView(newCalendar)
-    view.show_window(root)
-    if args.export is not None:
-        view.export_csv(args.export)
     
 
     #read the min break from the command line
     print(f"Minimum break between classes: {args.min_break} minutes")
 
-    add_user_cal(args.name, newCalendar)
-    cal_temp=  read_user_cal(args.name, calendar)
+    #add_user_cal(args.name, newCalendar) use this to add the user's prefrence onto the preference file
+    #cal_temp=  read_user_cal(args.name, calendar) use this to find the user's preference file onto the preferences file
 
     if args.min_break is not None:
         min_break = args.min_break
