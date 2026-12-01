@@ -1,4 +1,62 @@
+import ClassesFile
+import socket
+import json
 #initializes the course schedule
+
+def fetch_courses_from_server():
+    print("[CLIENT] Connecting to server...")
+    client_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        client_socket.connect(('localhost', 65432))
+        client_socket.send("GET_COURSES".encode('utf-8'))
+        data = client_socket.recv(8192).decode('utf-8') # Increased buffer size just in case
+        return json.loads(data)
+    except ConnectionRefusedError:
+        print("[CLIENT] Server is offline.")
+        return None
+    except Exception as e:
+        print(f"[CLIENT] Error: {e}")
+        return None
+    finally:
+        client_socket.close()
+
+def build_courses_from_json(json_data):
+    if not json_data:
+        return None
+
+    course_list = []
+
+    try:
+        for course_name, options in json_data.items():
+            for option in options:
+                # 1. Build the lectures
+                s1 = option["slot1"]
+                slot1 = ClassesFile.Section(s1[0], s1[1], s1[2], "lecture")
+
+                s2 = option["slot2"]
+                slot2 = ClassesFile.Section(s2[0], s2[1], s2[2], "lecture")
+
+                # 2. Build the labs (if they exist)
+                labs = None
+                if option.get("labs"):
+                    labs = [ClassesFile.Section(l[0], l[1], l[2], "lab") for l in option["labs"]]
+
+                # 3. Build the tutorials (if they exist)
+                tutorials = None
+                if option.get("tutorials"):
+                    tutorials = [ClassesFile.Section(t[0], t[1], t[2], "tutorial") for t in option["tutorials"]]
+
+                # 4. Create the Course object
+                new_course = ClassesFile.Course(course_name, slot1, slot2, labs, tutorials)
+                course_list.append(new_course)
+
+        print(f"[CLIENT] Successfully built {len(course_list)} courses from server data.")
+        return course_list
+
+    except Exception as e:
+        print(f"[CLIENT] Error parsing server data: {e}")
+        return None
+
 
 calendar: list[list[str]] = [["  Time    ", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
                              ["  08:00    ","","","","","",""],
@@ -52,7 +110,18 @@ calendar: list[list[str]] = [["  Time    ", "Monday", "Tuesday", "Wednesday", "T
                              ["  20:00    ","","","","","",""],]
 
 
-import ClassesFile
+# which hours each preference choice covers
+PERIOD_HOURS = {
+    "Morning": "08:00 - 12:00",
+    "Afternoon": "12:00 - 16:00",
+    "Evening": "16:00 - 20:00",
+    "Any": "no preference",
+}
+
+user_pref:list[str] = ["monday: Any(08:00 - 20:00)","tuesday: Any(08:00 - 20:00)",
+                       "wednesday: Any(08:00 - 20:00)","thursday: Any(08:00 - 20:00)",
+                       "friday: Any(08:00 - 20:00)","saturday: Any(08:00 - 20:00)"]
+
 
 # ==========================================
 # CSCI 1061
@@ -201,42 +270,20 @@ PHY_OPTION_B = ClassesFile.Course(
     [PHYTUT1, PHYTUT2]
 )
 
-ListOfCourses = [PHY_OPTION_A, PHY_OPTION_B, CALC_OPTION_A, CALC_OPTION_B ,
-                 CSCI1050_OPTION_A,CSCI1050_OPTION_B,CSCI1050_OPTION_C, CSCI1061_OPTION_A,CSCI1061_OPTION_B,CSCI1061_OPTION_C]
+local_courses = [
+    CSCI1061_OPTION_A, CSCI1061_OPTION_B, CSCI1061_OPTION_C,
+    CSCI1050_OPTION_A, CSCI1050_OPTION_B, CSCI1050_OPTION_C,
+    CALC_OPTION_A, CALC_OPTION_B,
+    PHY_OPTION_A, PHY_OPTION_B
+]
 
+# --- 4. Decide which to use on Startup ---
+server_json = fetch_courses_from_server()
+server_courses = build_courses_from_json(server_json)
 
-# Lets the user choose which courses to add
-#print("\nAvailable courses:")
-#print("1. CALC 102")
-#print("2. PHY 101")
-#print("3. CSCI 1061")
-#print("4. CSCI 1050")
-
-#while True:
-#    choice = input("Choose a course (0 to finish): ")
-
-#    if choice == "0":
-#        break
-#    elif choice == "1":
-#        testCourseList.append(CALC)
-#    elif choice == "2":
-#        testCourseList.append(PHY)#added 3 and 4
-#    elif choice == "3":
-#        testCourseList.append(CSCI1061)
-#    elif choice == "4":
-#        testCourseList.append(CSCI1050)
-#    else:
-#        print("Invalid choice.")
-
-
-# which hours each preference choice covers
-PERIOD_HOURS = {
-    "Morning": "08:00 - 12:00",
-    "Afternoon": "12:00 - 16:00",
-    "Evening": "16:00 - 20:00",
-    "Any": "no preference",
-}
-
-user_pref:list[str] = ["monday: Any(08:00 - 20:00)","tuesday: Any(08:00 - 20:00)",
-                       "wednesday: Any(08:00 - 20:00)","thursday: Any(08:00 - 20:00)",
-                       "friday: Any(08:00 - 20:00)","saturday: Any(08:00 - 20:00)"]
+if server_courses:
+    print("✅ Successfully loaded courses from the University Server!")
+    ListOfCourses = server_courses
+else:
+    print("⚠️ Using local hardcoded courses.")
+    ListOfCourses = local_courses
