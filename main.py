@@ -1,57 +1,9 @@
 import argparse
 import tkinter as tk
 from tkinter import font as tkFont
-import json
 import csv
 from tkinter import messagebox
-import hashlib
-
-#section class that keeps track of what day and times the classes happen in
-class Section:
-    def __init__(self, day: str, time_start: str, time_end: str, type_class:str):
-        self.day=day
-        self.time_start=time_start
-        self.time_end=time_end
-        self.type_class=type_class
-
-#courses to keep track of the name and the sections that the classes happen in
-class Course:
-    #used for all classes
-    def __init__(self, name: str, slot1: Section, slot2: Section, lab: list[Section], tutorial:list[Section] ):
-        self.name=name
-        self.slot1=slot1
-        self.slot2=slot2
-        self.lab=lab
-        self.tutorial=tutorial
-
-#stores the students schedule preferences 
-class SchedulePreferences:
-    def __init__(self, min_break=30, days_off=None, priority="balanced"):
-        self.min_break = int(min_break)
-        #priority can be "balanced", "breaks", or "days_off"
-        self.priority = priority
-        if days_off is None:
-            self.days_off = []
-        else:
-            self.days_off = days_off
-    #converts preferencs into a dictionary
-    def to_dict(self):
-        return {
-            "min_break": self.min_break,
-            "days_off": self.days_off,
-            "priority": self.priority
-        }
-    #saves preferences to a json file
-    def save_to_json(self, filename):
-        with open(filename, "w") as f:
-            json.dump(self.to_dict(), f, indent=4)
-    #loads previous preferences from a json file
-    def load_from_json(self, filename):
-        with open(filename, "r") as f:
-            data = json.load(f)
-            self.min_break = data["min_break"]
-            self.days_off = data["days_off"]
-            self.priority = data["priority"]
+import ClassesFile
 
 
 
@@ -167,7 +119,7 @@ class CalendarView:
 
     #interface: shows the calendar as a grid of coloured labels in a tkinter window
     def show_window(self, parent: tk.Tk):
-        self.calendar=course_maker(self.calendar,testCourseList)
+        self.calendar=course_maker(self.calendar, ListOfCourses, user_pref)
         print_calendar(self.calendar)
 
         window = tk.Toplevel(parent)
@@ -200,9 +152,6 @@ def print_calendar(user_calendar: list[list[str]]):
 
 
 def print_course_summary(user_calendar: list[list[str]]):
-    CalendarView(user_calendar).print_summary()
-
-def print_course_summary(user_calendar: list[list[str]]):
     courses_by_day = {}
 
     # column 0 is the time, so days start at column 1
@@ -222,27 +171,35 @@ def print_course_summary(user_calendar: list[list[str]]):
             print(f"{day:<10}: " + ", ".join(courses_by_day[day]))
 
 
-def place_lecture(available: bool, class_name: str, class_sec:Section, temp_cal=list[list[str]]) -> tuple[
-    type[list[list[str]]], bool]:
-    if class_sec is not None:
+def place_lecture(available: bool, class_name: str, class_sec: ClassesFile.Section, temp_cal: list[list[str]]) -> tuple[list[list[str]], bool]:
+    if class_sec is None or not available:
+        return temp_cal, available
 
-        for i in range (1, len(temp_cal)):
-            if not available:
-                break
-            if class_sec.time_start==temp_cal[i][0].replace(" ", ""):
-                for j in range (i, len(temp_cal)):
-                    if class_sec.time_end==temp_cal[j][0].replace(" ", ""):
-                        for k in range (len(temp_cal[0])):
-                            if class_sec.day==temp_cal[0][k].replace(" ", "") and "" == temp_cal[i][k]:
-                                temp_cal=recursion(k,i,j,class_name, class_sec.type_class, temp_cal)
+    # SAVE A BACKUP
+    backup = [row[:] for row in temp_cal]
 
-                                break
-                            elif class_sec.day==temp_cal[0][k].replace(" ", "") and "" != temp_cal[i][k]:
-                                available=False
+    placed = False
+    for i in range(1, len(temp_cal)):
+        if class_sec.time_start == temp_cal[i][0].replace(" ", ""):
+            for j in range(i, len(temp_cal)):
+                if class_sec.time_end == temp_cal[j][0].replace(" ", ""):
+                    for k in range(len(temp_cal[0])):
+                        if class_sec.day == temp_cal[0][k].replace(" ", "") and temp_cal[i][k] == "":
+                            temp_cal = recursion(k, i, j, class_name, class_sec.type_class, temp_cal)
+                            placed = True
+                            break
+                        elif class_sec.day == temp_cal[0][k].replace(" ", "") and temp_cal[i][k] != "":
+                            placed = False
+                            break
+                    break
+            break
 
-                                break
+    # IF IT FAILED, RESTORE THE BACKUP
+    if not placed:
+        return backup, False
 
-    return temp_cal, available
+    return temp_cal, True
+
 
 def recursion(row: int, col:int, last_col:int, class_name:str, class_type: str, temp_cal)-> type[list[list[str]]]:
     if last_col == col:
@@ -253,21 +210,32 @@ def recursion(row: int, col:int, last_col:int, class_name:str, class_type: str, 
 
     return recursion(row, col, last_col, class_name, class_type, temp_cal)
 
-def place_lab_tutorial(available: bool, className: str, mylist: list[Section], temp_cal=type[list[list[str]]]) :
-    alreadyIn:bool
-    if mylist is not None:
-        for q in range (len(mylist)):
-            alreadyIn = False
-            for r in range(len(temp_cal)):
-                if (className +" - " + mylist[q].type_class) in temp_cal[r]:
-                    alreadyIn=True
-            if not available:
+def place_lab_tutorial(available: bool, className: str, mylist: list[ClassesFile.Section], temp_cal: list[list[str]]) -> tuple[list[list[str]], bool]:
+    if mylist is None or not available:
+        return temp_cal, available
+
+    # SAVE A BACKUP
+    backup = [row[:] for row in temp_cal]
+
+    for q in range(len(mylist)):
+        alreadyIn = False
+        for r in range(len(temp_cal)):
+            if (className + " - " + mylist[q].type_class) in temp_cal[r]:
+                alreadyIn = True
                 break
-            if not alreadyIn:
-                temp_cal, available = place_lecture(available, className, mylist[q] ,temp_cal)
-                if available == False and q<len(mylist):
-                    available=True
-    return temp_cal, available
+
+        if alreadyIn:
+            continue
+
+        temp_cal, available = place_lecture(True, className, mylist[q], temp_cal)
+
+        if available:
+            return temp_cal, True # Success!
+
+        # If it failed, restore the backup for the next iteration
+        temp_cal = [row[:] for row in backup]
+
+    return backup, False
 
 # Tk widgets used by the preference interface. They are initialized lazily because
 # the preference functions can be called before the main window setup is complete.
@@ -431,40 +399,70 @@ def can_add(section, selected, preferences):
     return False
 
 
-   
 
-def course_maker(courses : list[list[str]], courselist:list[Course]) -> list[list[str]]:
+def course_maker(courses: list[list[str]], courselist: list[ClassesFile.Course], user_pref: list[str]) -> list[list[str]]:
 
+    # 1. Group the courses by name (so we only schedule one of each)
+    grouped_courses = {}
+    for course in courselist:
+        if course.name not in grouped_courses:
+            grouped_courses[course.name] = []
+        grouped_courses[course.name].append(course)
 
-    #goes through the list of course objects
-    for x in range (len(courselist)):
-        #used later
-        available = True
-        skip = False
+    # Convert to a list of lists for easier indexing during recursion
+    course_names = list(grouped_courses.keys())
 
-        #lecture 1
-        courses, available=place_lecture(available, courselist[x].name, courselist[x].slot1, courses)
+    # 2. The recursive backtracking helper function
+    def backtrack(course_index: int, current_cal: list[list[str]]) -> list[list[str]] | None:
+        # Base Case: We successfully scheduled all courses!
+        if course_index == len(course_names):
+            return current_cal
 
-        #lecture 2
-        courses, available=place_lecture(available, courselist[x].name, courselist[x].slot2, courses)
+        current_name = course_names[course_index]
+        options = grouped_courses[current_name]
 
-        #tutorial
-        courses, available = place_lab_tutorial(available, courselist[x].name, courselist[x].tutorial, courses)
+        # Try every option for this course
+        for course in options:
+            # Check time preferences first
+            #if not is_preferred_time(course.slot1, user_pref) or not is_preferred_time(course.slot2, user_pref):
+            #    continue
 
-        #lab
-        courses, available = place_lab_tutorial(available, courselist[x].name, courselist[x].lab, courses)
+            # Create a copy of the calendar for this attempt so we don't corrupt the parent state
+            temp_cal = [row[:] for row in current_cal]
 
-        if not available:
-            for i in range (len(courses)):
-                for j in range(len(courses[i])):
+            # Try placing the lectures
+            temp_cal, available = place_lecture(True, course.name, course.slot1, temp_cal)
+            if not available: continue
 
-                    if courselist[x].name in courses[i][j]:
+            temp_cal, available = place_lecture(True, course.name, course.slot2, temp_cal)
+            if not available: continue
 
-                        courses[i][j]=""
+            # Try placing tutorials and labs
+            temp_cal, available = place_lab_tutorial(True, course.name, course.tutorial, temp_cal)
+            if not available: continue
 
+            temp_cal, available = place_lab_tutorial(True, course.name, course.lab, temp_cal)
+            if not available: continue
 
+            # If we successfully placed this course, recursively try to place the next one
+            result = backtrack(course_index + 1, temp_cal)
 
-    return courses
+            # If the recursion returned a valid schedule, pass it all the way up
+            if result is not None:
+                return result
+
+        # If we tried all options for this course and none worked, return None (trigger backtracking)
+        return None
+
+    # Start the backtracking search
+    final_calendar = backtrack(0, courses)
+
+    if final_calendar is not None:
+        print("Successfully found a valid schedule for all courses!")
+        return final_calendar
+    else:
+        print("Could not find a schedule that fits all courses. Returning original.")
+        return courses # Return the original empty calendar if no combination works
 
 #create possible combinations of courses 
 def course_options(course):
@@ -494,7 +492,7 @@ def course_options(course):
 
 #creates a copy of the preferences with a different priority
 def change_priority(preferences, new_priority):
-    return SchedulePreferences(preferences.min_break, preferences.days_off, new_priority)
+    return ClassesFile.SchedulePreferences(preferences.min_break, preferences.days_off, new_priority)
 
 #generates schedules using recursion
 def generate_schedule(courses, preferences):
@@ -629,81 +627,157 @@ calendar: list[list[str]] = [["  Time    ", "Monday", "Tuesday", "Wednesday", "T
                             ["  20:00    ","","","","","",""],]
 
 
+import ClassesFile
 
-CSCI1061UA=Section("Tuesday", "15:40", "17:00", "lecture")
-CSCI1061UB=Section("Thursday", "15:40", "17:00", "lecture")
-CSCI1061UC=Section("Thursday", "14:10", "15:30", "lecture")
-CSCI1061UD=Section("Monday", "14:10", "15:30", "lecture")
+# ==========================================
+# CSCI 1061
+# ==========================================
+CSCI1061UA = ClassesFile.Section("Tuesday", "15:40", "17:00", "lecture")
+CSCI1061UB = ClassesFile.Section("Thursday", "15:40", "17:00", "lecture")
+CSCI1061UC = ClassesFile.Section("Thursday", "14:10", "15:30", "lecture")
+CSCI1061UD = ClassesFile.Section("Monday", "14:10", "15:30", "lecture")
+CSCI1061UE = ClassesFile.Section("Monday", "08:10", "09:30", "lecture")
+CSCI1061UF = ClassesFile.Section("Wednesday", "17:10", "18:30", "lecture")
 
-CSCI1061ULABA=Section("Tuesday", "17:10", "20:00", "lab")
-CSCI1061ULABB=Section("Friday", "14:10", "17:00", "lab")
-CSCI1061ULABC=Section("Thursday", "17:10", "20:00", "lab")
-CSCI1061ULABD=Section("Tuesday", "08:10", "11:00", "lab")
-CSCI1061ULABE=Section("Friday", "08:10", "11:00","lab")
-
-
-#CSCI 1050U arch
-
-CSCI1050UA=Section("Thursday", "12:40", "14:00", "lecture")
-CSCI1050UB=Section("Wednesday", "12:40", "14:00", "lecture")
-CSCI1050UC=Section("Thursday", "12:40", "14:00", "lecture")
-CSCI1050UD=Section("Wednesday", "12:40", "14:00", "lecture")
-
-CSCI1050ULABA=Section("Thursday", "08:10", "11:00", "lab")
-CSCI1050ULABB=Section("Tuesday", "14:10", "17:00", "lab")
-CSCI1050ULABC=Section("Tuesday", "11:10", "14:00", "lab")
-CSCI1050ULABD=Section("Tuesday", "17:10", "20:00", "lab")
+CSCI1061ULABA = ClassesFile.Section("Tuesday", "17:10", "20:00", "lab")
+CSCI1061ULABB = ClassesFile.Section("Friday", "14:10", "17:00", "lab")
+CSCI1061ULABC = ClassesFile.Section("Thursday", "17:10", "20:00", "lab")
+CSCI1061ULABD = ClassesFile.Section("Tuesday", "08:10", "11:00", "lab")
+CSCI1061ULABE = ClassesFile.Section("Friday", "08:10", "11:00", "lab")
+CSCI1061ULABF = ClassesFile.Section("Wednesday", "11:10", "14:00", "lab")
 
 
-#MATH 1020U  calc II
+# ==========================================
+# CSCI 1050 (Architecture)
+# ==========================================
+CSCI1050UA = ClassesFile.Section("Thursday", "12:40", "14:00", "lecture")
+CSCI1050UB = ClassesFile.Section("Wednesday", "12:40", "14:00", "lecture")
+CSCI1050UC = ClassesFile.Section("Thursday", "12:40", "14:00", "lecture")
+CSCI1050UD = ClassesFile.Section("Wednesday", "12:40", "14:00", "lecture")
+CSCI1050UE = ClassesFile.Section("Tuesday", "09:40", "11:00", "lecture")
+CSCI1050UF = ClassesFile.Section("Monday", "15:40", "17:00", "lecture")
 
-MATH1020UA=Section("Wednesday", "08:10", "09:30", "lecture")
-MATH1020UB=Section("Monday", "12:10", "13:30", "lecture")
-MATH1020UC=Section("Friday", "17:10", "18:30", "lecture")
-
-MATH1020UTUTA=Section("Thursday", "08:10", "09:30", "tutorial")
-MATH1020UTUTB=Section("Tuesday", "08:10", "09:30", "tutorial")
-MATH1020UTUTC=Section("Wednesday", "08:10", "09:30", "tutorial")
-
-#PHY 1020U Physcis II
-
-PHY1020UA=Section("Wednesday", "12:40", "14:00", "lecture")
-PHY1020UB=Section("Thursday", "12:40", "14:00", "lecture")
-PHYLAB1 = Section("Tuesday", "08:10", "09:30", "Lab")
-PHYLAB2 = Section("Friday", "17:10", "20:10", "Lab")
-PHYTUT1 = Section("Monday", "08:10", "10:30", "Tutorial")
-PHYTUT2 = Section("Friday", "17:10", "20:00", "Tutorial")
-
+CSCI1050ULABA = ClassesFile.Section("Thursday", "08:10", "11:00", "lab")
+CSCI1050ULABB = ClassesFile.Section("Tuesday", "14:10", "17:00", "lab")
+CSCI1050ULABC = ClassesFile.Section("Tuesday", "11:10", "14:00", "lab")
+CSCI1050ULABD = ClassesFile.Section("Tuesday", "17:10", "20:00", "lab")
+CSCI1050ULABE = ClassesFile.Section("Wednesday", "08:10", "11:00", "lab")
+# NEW: Added a Monday lab to give it more flexibility alongside CALC and PHY
+CSCI1050ULABF = ClassesFile.Section("Monday", "11:10", "14:00", "lab")
 
 
-csci1061_lecs = [CSCI1061UA, CSCI1061UB, CSCI1061UC, CSCI1061UD]
-csci1061_labs = [CSCI1061ULABA, CSCI1061ULABB, CSCI1061ULABC, CSCI1061ULABD, CSCI1061ULABE]
+# ==========================================
+# MATH 1020 (Calculus II)
+# ==========================================
+MATH1020UA = ClassesFile.Section("Wednesday", "08:10", "09:30", "lecture")
+MATH1020UB = ClassesFile.Section("Monday", "12:10", "13:30", "lecture")
+MATH1020UC = ClassesFile.Section("Friday", "17:10", "18:30", "lecture")
 
-csci1050_lecs = [CSCI1050UA, CSCI1050UB, CSCI1050UC, CSCI1050UD]
-csci1050_labs = [CSCI1050ULABA, CSCI1050ULABB, CSCI1050ULABC, CSCI1050ULABD]
-
-CSCI1061 = Course("CSCI 1061", csci1061_lecs[0], csci1061_labs[0], None, None)
-CSCI1050 = Course("CSCI 1050", csci1050_lecs[0], csci1050_labs[0], None, None)
-# Creates CSCI courses with their required lab sections
-
-math1020_lecs = [MATH1020UA, MATH1020UB, MATH1020UC]
-math1020_tuts = [MATH1020UTUTA, MATH1020UTUTB, MATH1020UTUTC]
-
-phy1020_lecs = [PHY1020UA, PHY1020UB]
-phy1020_labs = [PHYLAB1, PHYLAB2]
-phy1020_tuts = [PHYTUT1, PHYTUT2]
+MATH1020UTUTA = ClassesFile.Section("Thursday", "08:10", "09:30", "tutorial")
+MATH1020UTUTB = ClassesFile.Section("Tuesday", "08:10", "09:30", "tutorial")
+MATH1020UTUTC = ClassesFile.Section("Wednesday", "08:10", "09:30", "tutorial")
+# NEW: Added a Monday tutorial so CALC can fit without colliding with PHY's Tuesday tutorial
+MATH1020UTUTD = ClassesFile.Section("Monday", "09:40", "11:00", "tutorial")
 
 
+# ==========================================
+# PHY 1020 (Physics II)
+# ==========================================
+PHY1020UA = ClassesFile.Section("Wednesday", "12:40", "14:00", "lecture")
+PHY1020UB = ClassesFile.Section("Thursday", "12:40", "14:00", "lecture")
+
+PHYLAB1 = ClassesFile.Section("Tuesday", "08:10", "09:30", "Lab")
+# FIXED: Changed 20:10 to 20:00 so it fits inside the calendar grid!
+PHYLAB2 = ClassesFile.Section("Friday", "17:10", "20:00", "Lab")
+
+PHYTUT1 = ClassesFile.Section("Monday", "08:10", "10:30", "Tutorial")
+PHYTUT2 = ClassesFile.Section("Friday", "17:10", "20:00", "Tutorial")
 
 
+# ==========================================
+# COURSE DEFINITIONS
+# Format: [ {Name of class}, {First class}, {Second class}, {Labs}, {Tutorials} ]
+# ==========================================
+
+# --- CSCI 1061 Options ---
+CSCI1061_OPTION_A = ClassesFile.Course(
+    "CSCI 1061",
+    CSCI1061UA, CSCI1061UB,
+    [CSCI1061ULABA, CSCI1061ULABB, CSCI1061ULABC, CSCI1061ULABD, CSCI1061ULABE, CSCI1061ULABF],
+    None
+)
+
+CSCI1061_OPTION_B = ClassesFile.Course(
+    "CSCI 1061",
+    CSCI1061UC, CSCI1061UD,
+    [CSCI1061ULABA, CSCI1061ULABB, CSCI1061ULABC, CSCI1061ULABD, CSCI1061ULABE, CSCI1061ULABF],
+    None
+)
+
+CSCI1061_OPTION_C = ClassesFile.Course(
+    "CSCI 1061",
+    CSCI1061UE, CSCI1061UF,
+    [CSCI1061ULABA, CSCI1061ULABB, CSCI1061ULABC, CSCI1061ULABD, CSCI1061ULABE, CSCI1061ULABF],
+    None
+)
 
 
-PHY = Course("PHY 101", PHY1020UA, PHY1020UB, phy1020_labs, phy1020_tuts)
+# --- CSCI 1050 Options ---
+CSCI1050_OPTION_A = ClassesFile.Course(
+    "CSCI 1050",
+    CSCI1050UA, CSCI1050UB,
+    [CSCI1050ULABA, CSCI1050ULABB, CSCI1050ULABC, CSCI1050ULABD, CSCI1050ULABE, CSCI1050ULABF],
+    None
+)
 
-CALC = Course("CALC 102", MATH1020UA, MATH1020UB, None, math1020_tuts)
+CSCI1050_OPTION_B = ClassesFile.Course(
+    "CSCI 1050",
+    CSCI1050UC, CSCI1050UD,
+    [CSCI1050ULABA, CSCI1050ULABB, CSCI1050ULABC, CSCI1050ULABD, CSCI1050ULABE, CSCI1050ULABF],
+    None
+)
+
+CSCI1050_OPTION_C = ClassesFile.Course(
+    "CSCI 1050",
+    CSCI1050UE, CSCI1050UF,
+    [CSCI1050ULABA, CSCI1050ULABB, CSCI1050ULABC, CSCI1050ULABD, CSCI1050ULABE, CSCI1050ULABF],
+    None
+)
 
 
-testCourseList: list[Course] = [CALC, PHY]
+# --- CALC 102 Options ---
+CALC_OPTION_A = ClassesFile.Course(
+    "CALC 102",
+    MATH1020UA, MATH1020UB,
+    None,
+    [MATH1020UTUTA, MATH1020UTUTB, MATH1020UTUTC, MATH1020UTUTD]
+)
+
+CALC_OPTION_B = ClassesFile.Course(
+    "CALC 102",
+    MATH1020UB, MATH1020UC,
+    None,
+    [MATH1020UTUTA, MATH1020UTUTB, MATH1020UTUTC, MATH1020UTUTD]
+)
+
+
+# --- PHY 101 Options ---
+PHY_OPTION_A = ClassesFile.Course(
+    "PHY 101",
+    PHY1020UA, PHY1020UB,
+    [PHYLAB1, PHYLAB2],
+    [PHYTUT1, PHYTUT2]
+)
+
+PHY_OPTION_B = ClassesFile.Course(
+    "PHY 101",
+    PHY1020UB, PHY1020UA,
+    [PHYLAB1, PHYLAB2],
+    [PHYTUT1, PHYTUT2]
+)
+
+ListOfCourses = [PHY_OPTION_A, PHY_OPTION_B, CALC_OPTION_A, CALC_OPTION_B ,
+                 CSCI1050_OPTION_A,CSCI1050_OPTION_B,CSCI1050_OPTION_C, CSCI1061_OPTION_A,CSCI1061_OPTION_B,CSCI1061_OPTION_C]
  
 
 # Lets the user choose which courses to add
@@ -1013,7 +1087,7 @@ def preferences_screen():
             if priority not in ["balanced", "breaks", "days_off"]:
                 raise ValueError
 
-            preferences = SchedulePreferences(
+            preferences = ClassesFile.SchedulePreferences(
                 min_break=min_break,
                 days_off=days_off,
                 priority=priority
