@@ -1,0 +1,154 @@
+import socket
+import json
+import threading
+
+# This is the data the server holds.
+# You can move your course list from data.py into here!
+UNIVERSITY_CATALOG = {
+    "CSCI 1061": [
+        {
+            "slot1": ["Tuesday", "15:40", "17:00"],
+            "slot2": ["Thursday", "15:40", "17:00"],
+            "labs": [
+                ["Tuesday", "17:10", "20:00"], ["Friday", "14:10", "17:00"],
+                ["Thursday", "17:10", "20:00"], ["Tuesday", "08:10", "11:00"],
+                ["Friday", "08:10", "11:00"], ["Wednesday", "11:10", "14:00"]
+            ],
+            "tutorials": None
+        },
+        {
+            "slot1": ["Thursday", "14:10", "15:30"],
+            "slot2": ["Monday", "14:10", "15:30"],
+            "labs": [
+                ["Tuesday", "17:10", "20:00"], ["Friday", "14:10", "17:00"],
+                ["Thursday", "17:10", "20:00"], ["Tuesday", "08:10", "11:00"],
+                ["Friday", "08:10", "11:00"], ["Wednesday", "11:10", "14:00"]
+            ],
+            "tutorials": None
+        },
+        {
+            "slot1": ["Monday", "08:10", "09:30"],
+            "slot2": ["Wednesday", "17:10", "18:30"],
+            "labs": [
+                ["Tuesday", "17:10", "20:00"], ["Friday", "14:10", "17:00"],
+                ["Thursday", "17:10", "20:00"], ["Tuesday", "08:10", "11:00"],
+                ["Friday", "08:10", "11:00"], ["Wednesday", "11:10", "14:00"]
+            ],
+            "tutorials": None
+        }
+    ],
+
+    "CSCI 1050": [
+        {
+            "slot1": ["Thursday", "12:40", "14:00"],
+            "slot2": ["Wednesday", "12:40", "14:00"],
+            "labs": [
+                ["Thursday", "08:10", "11:00"], ["Tuesday", "14:10", "17:00"],
+                ["Tuesday", "11:10", "14:00"], ["Tuesday", "17:10", "20:00"],
+                ["Wednesday", "08:10", "11:00"], ["Monday", "11:10", "14:00"]
+            ],
+            "tutorials": None
+        },
+        {
+            "slot1": ["Thursday", "12:40", "14:00"],
+            "slot2": ["Wednesday", "12:40", "14:00"],
+            "labs": [
+                ["Thursday", "08:10", "11:00"], ["Tuesday", "14:10", "17:00"],
+                ["Tuesday", "11:10", "14:00"], ["Tuesday", "17:10", "20:00"],
+                ["Wednesday", "08:10", "11:00"], ["Monday", "11:10", "14:00"]
+            ],
+            "tutorials": None
+        },
+        {
+            "slot1": ["Tuesday", "09:40", "11:00"],
+            "slot2": ["Monday", "15:40", "17:00"],
+            "labs": [
+                ["Thursday", "08:10", "11:00"], ["Tuesday", "14:10", "17:00"],
+                ["Tuesday", "11:10", "14:00"], ["Tuesday", "17:10", "20:00"],
+                ["Wednesday", "08:10", "11:00"], ["Monday", "11:10", "14:00"]
+            ],
+            "tutorials": None
+        }
+    ],
+
+    "CALC 102": [
+        {
+            "slot1": ["Wednesday", "08:10", "09:30"],
+            "slot2": ["Monday", "12:10", "13:30"],
+            "labs": None,
+            "tutorials": [
+                ["Thursday", "08:10", "09:30"], ["Tuesday", "08:10", "09:30"],
+                ["Wednesday", "08:10", "09:30"], ["Monday", "09:40", "11:00"]
+            ]
+        },
+        {
+            "slot1": ["Monday", "12:10", "13:30"],
+            "slot2": ["Friday", "17:10", "18:30"],
+            "labs": None,
+            "tutorials": [
+                ["Thursday", "08:10", "09:30"], ["Tuesday", "08:10", "09:30"],
+                ["Wednesday", "08:10", "09:30"], ["Monday", "09:40", "11:00"]
+            ]
+        }
+    ],
+
+    "PHY 101": [
+        {
+            "slot1": ["Wednesday", "12:40", "14:00"],
+            "slot2": ["Thursday", "12:40", "14:00"],
+            "labs": [
+                ["Tuesday", "08:10", "09:30"], ["Friday", "17:10", "20:00"]
+            ],
+            "tutorials": [
+                ["Monday", "08:10", "10:30"], ["Friday", "17:10", "20:00"]
+            ]
+        },
+        {
+            "slot1": ["Thursday", "12:40", "14:00"],
+            "slot2": ["Wednesday", "12:40", "14:00"],
+            "labs": [
+                ["Tuesday", "08:10", "09:30"], ["Friday", "17:10", "20:00"]
+            ],
+            "tutorials": [
+                ["Monday", "08:10", "10:30"], ["Friday", "17:10", "20:00"]
+            ]
+        }
+    ]
+}
+def handle_client(conn, addr):
+    print(f"[SERVER] Connected by {addr}")
+    try:
+        # 1. Receive the request from the client
+        request = conn.recv(1024).decode('utf-8')
+        print(f"[SERVER] Received request: {request}")
+
+        # 2. If the client asks for courses, send the data
+        if request == "GET_COURSES":
+            data_to_send = json.dumps(UNIVERSITY_CATALOG)
+            conn.send(data_to_send.encode('utf-8'))
+            print("[SERVER] Sent course catalog to client.")
+
+    except Exception as e:
+        print(f"[SERVER] Error: {e}")
+    finally:
+        conn.close()
+
+def start_server():
+    # Create a TCP/IP socket
+    server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    # Bind the socket to localhost and port 65432
+    server_socket.bind(('localhost', 65432))
+    server_socket.listen()
+    print("[SERVER] University Catalog Server is listening on port 65432...")
+
+    while True:
+        # Wait for a connection
+        conn, addr = server_socket.accept()
+
+        # CONCURRENCY REQUIREMENT: Handle each client in a new thread!
+        # This allows the server to handle multiple students at the same time.
+        client_thread = threading.Thread(target=handle_client, args=(conn, addr))
+        client_thread.start()
+
+if __name__ == "__main__":
+    start_server()
