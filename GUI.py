@@ -42,7 +42,7 @@ def clear_screen():
 def do_generate():
     print("[debug] do_generate called")
     # Generate the schedule using the logic in courseMaking.py
-    new_cal = courseMaking.course_maker(data.calendar, data.ListOfCourses, data.user_pref)
+    new_cal = courseMaking.course_maker(data.calendar, data.ListOfCourses)
 
     # Print to terminal for debugging
     view = ClassesFile.CalendarView(new_cal)

@@ -1,4 +1,3 @@
-import csv
 import json
 import tkinter as tk
 
@@ -10,12 +9,13 @@ class Section:
         self.type_class = type_class
 
 class Course:
-    def __init__(self, name: str, slot1: Section, slot2: Section, lab: list[Section], tutorial:list[Section]):
+    def __init__(self, name: str, slot1: Section, slot2: Section, lab: list[Section] | None, tutorial:list[Section] | None):
         self.name = name
         self.slot1 = slot1
         self.slot2 = slot2
         self.lab = lab
         self.tutorial = tutorial
+
 
 class SchedulePreferences:
     def __init__(self, min_break=30, days_off=None, priority="balanced"):

@@ -1,5 +1,3 @@
-import ClassesFile
-
 def place_lecture(available, class_name, class_sec, temp_cal):
     if class_sec is None or not available: return temp_cal, available
     backup = [row[:] for row in temp_cal]
@@ -21,7 +19,7 @@ def place_lecture(available, class_name, class_sec, temp_cal):
     if not placed: return backup, False
     return temp_cal, True
 
-def recursion(row, col, last_col, class_name, class_type, temp_cal):
+def recursion(row:int, col:int, last_col:int, class_name:str, class_type:str, temp_cal:list[list[str]]):
     if last_col == col: return temp_cal
     temp_cal[col][row] = class_name + " - " + class_type
     col += 1
@@ -38,7 +36,7 @@ def place_lab_tutorial(available, className, mylist, temp_cal):
         temp_cal = [row[:] for row in backup]
     return backup, False
 
-def course_maker(courses, courselist, user_pref):
+def course_maker(courses, courselist):
     grouped_courses = {}
     for course in courselist:
         if course.name not in grouped_courses: grouped_courses[course.name] = []
@@ -49,15 +47,15 @@ def course_maker(courses, courselist, user_pref):
         if course_index == len(course_names): return current_cal
         current_name = course_names[course_index]
         options = grouped_courses[current_name]
-        for course in options:
+        for temp_course in options:
             temp_cal = [row[:] for row in current_cal]
-            temp_cal, available = place_lecture(True, course.name, course.slot1, temp_cal)
+            temp_cal, available = place_lecture(True, temp_course.name, temp_course.slot1, temp_cal)
             if not available: continue
-            temp_cal, available = place_lecture(True, course.name, course.slot2, temp_cal)
+            temp_cal, available = place_lecture(True, temp_course.name, temp_course.slot2, temp_cal)
             if not available: continue
-            temp_cal, available = place_lab_tutorial(True, course.name, course.tutorial, temp_cal)
+            temp_cal, available = place_lab_tutorial(True, temp_course.name, temp_course.tutorial, temp_cal)
             if not available: continue
-            temp_cal, available = place_lab_tutorial(True, course.name, course.lab, temp_cal)
+            temp_cal, available = place_lab_tutorial(True, temp_course.name, temp_course.lab, temp_cal)
             if not available: continue
             result = backtrack(course_index + 1, temp_cal)
             if result is not None: return result
