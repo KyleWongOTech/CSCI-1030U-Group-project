@@ -29,3 +29,12 @@ David: user matching to preferences to calendar, create algorithm
 |    David     |                |                   |              |                | |
 |    Mirah     |c563837|c563837|c563837|c563837|c563837| #one commit
 |    Hafsa     |   4ef4e61  |  4ef4e61    | 4ef4e61    |    4ef4e61      |    4ef4e61  | #all in the same commit
+
+Milestone #3:
+
+| Name         | Data Structure       |  Algorithm  Strategy    | Socket  | Conccurency     |
+| :---         |:---            |:---               | :---         |:---            |
+|    Kyle      |  33da100   |   33da100    | 17e76d3 | 17e76d3  |  
+|    David     |                |                   |              |                | 
+|    Mirah     ||||| 
+|    Hafsa     |     |      |     |          | 
