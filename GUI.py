@@ -58,11 +58,17 @@ def do_generate_preferred():
     filename = f"preferences_{logged_in_student}.json"
     if os.path.exists(filename):
         preferences.load_from_json(filename)
-    new_cal = data.request_schedule(preferences, data.calendar)
+    print(preferences.to_dict())
+    response = data.request_schedule(preferences, data.calendar)
+    if response is None:
+        messagebox.showinfo("Schedule", "Unable to receive schedule.")
+        return
+    new_cal, message = response
     if new_cal is None:
         messagebox.showinfo("Schedule","No schedule matches your preferences." )
         return
-
+    if message != "":
+        messagebox.showinfo("Preference Adjustment", message)
     view = ClassesFile.CalendarView(new_cal)
     view.print_grid()
     view.show_window(root)
@@ -268,7 +274,7 @@ def generate_schedule_menu():
     tk.Label(main_frame, text="Your schedule will be generated.", font=bigFont).grid(row=1, column=1)
 
     # IMPORTANT: command=do_generate (NO PARENTHESES)
-    tk.Button(main_frame, text="Generate", font=bigFont, command=do_generate).grid(row=2, column=1)
+    tk.Button(main_frame, text="Generate", font=bigFont, command=do_generate_preferred).grid(row=2, column=1)
     tk.Button(main_frame, text="Back", font=bigFont, command=main_menu).grid(row=3, column=1)
     #generates a schedule using the preferences
     tk.Button(main_frame, text="Generate with Preferences", font=bigFont, command=do_generate_preferred).grid(row=4, column=1)

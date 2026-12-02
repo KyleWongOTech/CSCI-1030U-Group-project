@@ -209,12 +209,17 @@ def generate_preferred_schedule(calendar, courselist, preferences):
     stack = ScheduleStack()
     found = find_schedule(course_names, grouped_courses, preferences, stack, 0)
     # Second attempt: follow the student's priority
+    message = ""
     if not found and original_priority != "balanced":
         preferences.priority = original_priority
         stack = ScheduleStack()
-        found = find_schedule(course_names, grouped_courses, preferences, stack, 0)
-    # Restore the original priority
+        found = find_schedule(course_names, grouped_courses,preferences, stack, 0)
+        if found:
+            if original_priority == "days_off":
+                message = "Minimum breaks could not be met. Prioritizing days off instead."
+            elif original_priority == "breaks":
+                message = "Preferred days off could not be met. Prioritizing breaks instead."
     preferences.priority = original_priority
     if found:
-        return make_calendar(calendar, stack)
-    return None
+        return make_calendar(calendar, stack), message
+    return None, ""
