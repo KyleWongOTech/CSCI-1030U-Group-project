@@ -1,0 +1,7 @@
+{
+    "min_break": 15,
+    "days_off": [
+        "Friday"
+    ],
+    "priority": "balanced"
+}

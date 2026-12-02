@@ -1,6 +1,6 @@
 from tkinter import font as tkFont, messagebox
 import tkinter as tk
-
+import os
 import ClassesFile
 import courseMaking
 import data
@@ -51,6 +51,21 @@ def do_generate():
     # Show in window
     view.show_window(root)
     print("[debug] show_window returned")
+
+# Generates a personalized schedule through the server
+def do_generate_preferred():
+    preferences = ClassesFile.SchedulePreferences()
+    filename = f"preferences_{logged_in_student}.json"
+    if os.path.exists(filename):
+        preferences.load_from_json(filename)
+    new_cal = data.request_schedule(preferences, data.calendar)
+    if new_cal is None:
+        messagebox.showinfo("Schedule","No schedule matches your preferences." )
+        return
+
+    view = ClassesFile.CalendarView(new_cal)
+    view.print_grid()
+    view.show_window(root)
 
 def print_calendar(user_calendar: list[list[str]]):
     ClassesFile.CalendarView(user_calendar).print_grid()
@@ -255,3 +270,5 @@ def generate_schedule_menu():
     # IMPORTANT: command=do_generate (NO PARENTHESES)
     tk.Button(main_frame, text="Generate", font=bigFont, command=do_generate).grid(row=2, column=1)
     tk.Button(main_frame, text="Back", font=bigFont, command=main_menu).grid(row=3, column=1)
+    #generates a schedule using the preferences
+    tk.Button(main_frame, text="Generate with Preferences", font=bigFont, command=do_generate_preferred).grid(row=4, column=1)

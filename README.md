@@ -24,3 +24,4 @@ Mirah: CalendarView class created for a window visual of the created schedule. C
 #Milestone 3
 
 Kyle: Create a server to store the data of the calendar, improve how course_maker() works using data strucutres and algorithm strategy, use asyn with the server to reduce lag
+Hafsa: add an option to generate a schedule with preferences suing stack and recursive backtracking. Student prefernces are sent to the threaded server through sockets 
