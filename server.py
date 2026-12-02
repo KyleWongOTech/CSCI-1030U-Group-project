@@ -1,6 +1,9 @@
 import socket
 import json
 import threading
+import courseMaking
+import ClassesFile
+
 
 # This is the data the server holds.
 # You can move your course list from data.py into here!
@@ -115,8 +118,36 @@ UNIVERSITY_CATALOG = {
         }
     ]
 }
+
+# Generates a personalized schedule for a student
+def handle_schedule(request):
+    preferences = ClassesFile.SchedulePreferences(request["min_break"], request["days_off"], request["priority"])
+    courses = []
+    for course_name in UNIVERSITY_CATALOG:
+        for option in UNIVERSITY_CATALOG[course_name]:
+            s1 = option["slot1"]
+            s2 = option["slot2"]
+            slot1 = ClassesFile.Section(s1[0], s1[1], s1[2], "lecture" )
+            slot2 = ClassesFile.Section(s2[0], s2[1], s2[2], "lecture" )
+            labs = []
+            tutorials = []
+            if option["labs"]:
+                for lab in option["labs"]:
+                    labs.append(ClassesFile.Section(lab[0], lab[1], lab[2], "lab"))
+            if option["tutorials"]:
+                for tutorial in option["tutorials"]:
+                    tutorials.append(ClassesFile.Section(tutorial[0], tutorial[1], tutorial[2], "tutorial"))
+            course = ClassesFile.Course(course_name, slot1, slot2, labs, tutorials)
+            courses.append(course)
+    calendar = request["calendar"]
+    return courseMaking.generate_preferred_schedule(calendar, courses, preferences)
+
+
+
+
 def handle_client(conn, addr):
     print(f"[SERVER] Connected by {addr}")
+
     try:
         # 1. Receive the request from the client
         request = conn.recv(1024).decode('utf-8')
@@ -128,10 +159,27 @@ def handle_client(conn, addr):
             conn.send(data_to_send.encode('utf-8'))
             print("[SERVER] Sent course catalog to client.")
 
+        # 3. Generate a personalized schedule
+        elif request == "GENERATE_SCHEDULE":
+            conn.sendall(b"READY")
+            request_data = b""
+            while True:
+                received = conn.recv(4096)
+                if not received:
+                    break
+                request_data += received
+            student_data = json.loads(request_data.decode("utf-8"))
+            calendar = handle_schedule(student_data)
+            response = json.dumps(calendar)
+            conn.sendall(response.encode("utf-8"))
+            print("[SERVER] Sent personalized schedule.")
+
     except Exception as e:
         print(f"[SERVER] Error: {e}")
+
     finally:
         conn.close()
+
 
 def start_server():
     # Create a TCP/IP socket
@@ -149,6 +197,7 @@ def start_server():
         # This allows the server to handle multiple students at the same time.
         client_thread = threading.Thread(target=handle_client, args=(conn, addr))
         client_thread.start()
+
 
 if __name__ == "__main__":
     start_server()

@@ -287,3 +287,32 @@ if server_courses:
 else:
     print("⚠️ Using local hardcoded courses.")
     ListOfCourses = local_courses
+
+def request_schedule(preferences, calendar):
+    # Requests a personalized schedule from the server.
+    client_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+
+    try:
+        client_socket.connect(("localhost", 65432))
+        client_socket.sendall(b"GENERATE_SCHEDULE")
+        ready = client_socket.recv(1024)
+        if ready != b"READY":
+            return None
+        request = preferences.to_dict()
+        request["calendar"] = calendar
+        message = json.dumps(request)
+        client_socket.sendall(message.encode("utf-8"))
+        client_socket.shutdown(socket.SHUT_WR)
+        response = b""
+        while True:
+            received = client_socket.recv(4096)
+            if not received:
+                break
+            response += received
+        if not response:
+            return None
+        return json.loads(response.decode("utf-8"))
+    finally:
+        client_socket.close()
+
+   
