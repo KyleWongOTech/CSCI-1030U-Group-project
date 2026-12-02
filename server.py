@@ -1,9 +1,17 @@
 import socket
 import json
 import threading
+import time
+from concurrent.futures import ProcessPoolExecutor
 import courseMaking
 import ClassesFile
 
+# CONCURRENCY: threading. Shared counter, protected by a lock
+# Many client threads can finish a plan at the same moment, so only one thread at a time is allowed to update the counter
+plans_made = 0
+plans_lock = threading.Lock()
+
+process_pool = None   # created in start_server()
 
 # This is the data the server holds.
 # You can move your course list from data.py into here!
@@ -174,6 +182,31 @@ def handle_client(conn, addr):
             conn.sendall(response.encode("utf-8"))
             print("[SERVER] Sent personalized schedule.")
 
+            # SOCKETS Server side: read the request, send the plan back
+        elif request.startswith("STUDY_PLAN"):
+            body = request[len("STUDY_PLAN"):].encode()
+            while chunk := conn.recv(4096):
+                body += chunk
+            data = json.loads(body)
+
+            # time Start the stopwatch
+            start = time.perf_counter()
+
+            # CONCURRENCY: ProcessPoolExecutor
+            # The planning work runs in a separate process, so it doesn't slow down the threads that are serving other students
+            future = process_pool.submit(ClassesFile.CalendarView.plan_study,
+                                         data["slots"], data["courses"], data["hours"])
+            plan = future.result()
+
+            # CONCURRENCY: threading.Lock, safely update the shared counter
+            global plans_made
+            with plans_lock:
+                plans_made += 1
+                count = plans_made
+
+            conn.sendall(json.dumps(plan).encode())
+            print(f"[SERVER] Study plan #{count} made in {time.perf_counter() - start:.3f}s")
+
     except Exception as e:
         print(f"[SERVER] Error: {e}")
 
@@ -182,6 +215,8 @@ def handle_client(conn, addr):
 
 
 def start_server():
+    global process_pool
+    process_pool = ProcessPoolExecutor()   # CONCURRENCY worker processes for planning
     # Create a TCP/IP socket
     server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     # Bind the socket to localhost and port 65432

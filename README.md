@@ -25,3 +25,4 @@ Mirah: CalendarView class created for a window visual of the created schedule. C
 
 Kyle: Create a server to store the data of the calendar, improve how course_maker() works using data strucutres and algorithm strategy, use asyn with the server to reduce lag
 Hafsa: add an option to generate a schedule with preferences suing stack and recursive backtracking. Student prefernces are sent to the threaded server through sockets 
+Mirah: Feature to add study times per class. Concurrency used for adding the study times in window. Server lines up all the classes with greedy to fill free blocks for study session.
