@@ -221,3 +221,23 @@ class CalendarView:
             else:
                 self.status.config(text="Study time added to your calendar.", fg="green")
         check()
+
+class PlacementStack:
+    def __init__(self):
+        self._items = []
+
+    def push(self, course_name, class_type, day_col, start_row, end_row):
+        self._items.append((course_name, class_type, day_col, start_row, end_row))
+
+    def pop(self):
+        return self._items.pop()
+
+    def mark(self):
+        return len(self._items)
+
+    def rollback_to(self, checkpoint):
+        while len(self._items) > checkpoint:
+            self.pop()
+
+    def __len__(self):
+        return len(self._items)
