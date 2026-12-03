@@ -1,6 +1,7 @@
 import ClassesFile
 import socket
 import json
+import courseMaking
 #initializes the course schedule
 
 def fetch_courses_from_server():
@@ -312,6 +313,9 @@ def request_schedule(preferences, calendar):
         if not response:
             return None
         return json.loads(response.decode("utf-8"))
+    except:
+        print("[Client] server is offline or unreachable.")
+        return courseMaking.generate_preferred_schedule(calendar,ListOfCourses,preferences)
     finally:
         client_socket.close()
 
