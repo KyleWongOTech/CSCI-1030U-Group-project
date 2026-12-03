@@ -95,7 +95,6 @@ class CalendarView:
                 self.cells[(r, c)] = label
         tk.Button(window, text="Close", command=window.destroy).grid(
             row=len(self.calendar), column=0, columnspan=len(self.calendar[0]), sticky="EW")
-        parent.wait_window(window)
         tk.Button(window, text="Plan study time", command=lambda: self.ask_study_plan(window)).grid(
             row=len(self.calendar) + 1, column=0, columnspan=len(self.calendar[0]), sticky="EW")
         self.status = tk.Label(window, text="", font=small_font)
