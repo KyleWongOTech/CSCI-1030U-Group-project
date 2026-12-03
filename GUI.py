@@ -274,7 +274,7 @@ def generate_schedule_menu():
     tk.Label(main_frame, text="Your schedule will be generated.", font=bigFont).grid(row=1, column=1)
 
     # IMPORTANT: command=do_generate (NO PARENTHESES)
-    tk.Button(main_frame, text="Generate", font=bigFont, command=do_generate_preferred).grid(row=2, column=1)
+    tk.Button(main_frame, text="Generate", font=bigFont, command=do_generate).grid(row=2, column=1)
     tk.Button(main_frame, text="Back", font=bigFont, command=main_menu).grid(row=3, column=1)
     #generates a schedule using the preferences
     tk.Button(main_frame, text="Generate with Preferences", font=bigFont, command=do_generate_preferred).grid(row=4, column=1)
