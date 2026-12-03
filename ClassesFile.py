@@ -59,6 +59,12 @@ class CalendarView:
         self.colours = {}
         self.cells = {}      # (row, col) -> the Label showing that cell
         self.status = None   # message line under the calendar
+        self.undo_history = []
+        self.redo_history = []
+        self.undo_button = None
+        self.redo_button = None
+        self.plan_button = None
+        self.history_busy = False
 
     def widest_cell(self, row_index: int = 0) -> int:
         if row_index == len(self.calendar): return 0
@@ -86,20 +92,112 @@ class CalendarView:
         window = tk.Toplevel(parent)
         window.title("Your Schedule")
         small_font = ("Arial", 8)
+
+        window.grid_rowconfigure(0, weight=1)
+        window.grid_columnconfigure(0, weight=1)
+
+        calendar_frame = tk.Frame(window)
+        calendar_frame.grid(row=0, column=0, sticky="NSEW")
+        calendar_frame.grid_rowconfigure(0, weight=1)
+        calendar_frame.grid_columnconfigure(0, weight=1)
+
+        canvas = tk.Canvas(calendar_frame, width=900, height=500)
+        canvas.grid(row=0, column=0, sticky="NSEW")
+        vertical_scrollbar = tk.Scrollbar(
+            calendar_frame, orient="vertical", command=canvas.yview)
+        vertical_scrollbar.grid(row=0, column=1, sticky="NS")
+        horizontal_scrollbar = tk.Scrollbar(
+            calendar_frame, orient="horizontal", command=canvas.xview)
+        horizontal_scrollbar.grid(row=1, column=0, sticky="EW")
+        canvas.configure(
+            yscrollcommand=vertical_scrollbar.set,
+            xscrollcommand=horizontal_scrollbar.set)
+
+        calendar_grid = tk.Frame(canvas)
+        canvas_window = canvas.create_window(
+            (0, 0), window=calendar_grid, anchor="nw")
+
+        def update_scroll_region(event):
+            canvas.configure(scrollregion=(0, 0, event.width, event.height))
+
+        def fit_calendar_width(event):
+            canvas.itemconfigure(
+                canvas_window,
+                width=max(event.width, calendar_grid.winfo_reqwidth()))
+
+        calendar_grid.bind("<Configure>", update_scroll_region)
+        canvas.bind("<Configure>", fit_calendar_width)
+
         for r in range(len(self.calendar)):
             for c in range(len(self.calendar[r])):
                 cell = self.calendar[r][c].strip()
                 colour = "lightgrey" if (r == 0 or c == 0) else self.colour_for(cell)
-                label = tk.Label(window, text=cell, bg=colour, font=small_font, width=18, relief="ridge", bd=1)
+                label = tk.Label(calendar_grid, text=cell, bg=colour, font=small_font, width=18, relief="ridge", bd=1)
                 label.grid(row=r, column=c, sticky="NSEW")
                 self.cells[(r, c)] = label
-        tk.Button(window, text="Close", command=window.destroy).grid(
-            row=len(self.calendar), column=0, columnspan=len(self.calendar[0]), sticky="EW")
-        tk.Button(window, text="Plan study time", command=lambda: self.ask_study_plan(window)).grid(
-            row=len(self.calendar) + 1, column=0, columnspan=len(self.calendar[0]), sticky="EW")
+
+        controls = tk.Frame(window)
+        controls.grid(row=1, column=0, sticky="EW")
+        controls.grid_columnconfigure((0, 1), weight=1)
+        tk.Button(controls, text="Close", command=window.destroy).grid(
+            row=0, column=0, sticky="EW")
+        self.plan_button = tk.Button(
+            controls, text="Plan study time",
+            command=lambda: self.ask_study_plan(window))
+        self.plan_button.grid(row=0, column=1, sticky="EW")
+        self.undo_button = tk.Button(
+            controls, text="Undo", command=self.undo, state="disabled")
+        self.undo_button.grid(row=1, column=0, sticky="EW")
+        self.redo_button = tk.Button(
+            controls, text="Redo", command=self.redo, state="disabled")
+        self.redo_button.grid(row=1, column=1, sticky="EW")
         self.status = tk.Label(window, text="", font=small_font)
-        self.status.grid(row=len(self.calendar) + 2, column=0, columnspan=len(self.calendar[0]), sticky="W")
+        self.status.grid(row=2, column=0, sticky="W")
+
+        def scroll_calendar(event):
+            if getattr(event, "num", None) == 4:
+                canvas.yview_scroll(-1, "units")
+            elif getattr(event, "num", None) == 5:
+                canvas.yview_scroll(1, "units")
+            elif event.delta:
+                canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
+            return "break"
+
+        window.bind("<MouseWheel>", scroll_calendar)
+        window.bind("<Button-4>", scroll_calendar)
+        window.bind("<Button-5>", scroll_calendar)
         parent.wait_window(window)
+
+    def _update_history_buttons(self):
+        if self.undo_button is not None:
+            self.undo_button.config(
+                state="normal" if self.undo_history and not self.history_busy else "disabled")
+        if self.redo_button is not None:
+            self.redo_button.config(
+                state="normal" if self.redo_history and not self.history_busy else "disabled")
+
+    def _restore_calendar(self, snapshot):
+        for r, row in enumerate(snapshot):
+            for c, text in enumerate(row):
+                self.set_cell(r, c, text)
+
+    def undo(self):
+        if not self.undo_history or self.history_busy:
+            return
+        self.redo_history.append([row[:] for row in self.calendar])
+        self._restore_calendar(self.undo_history.pop())
+        if self.status is not None:
+            self.status.config(text="Study plan change undone.", fg="black")
+        self._update_history_buttons()
+
+    def redo(self):
+        if not self.redo_history or self.history_busy:
+            return
+        self.undo_history.append([row[:] for row in self.calendar])
+        self._restore_calendar(self.redo_history.pop())
+        if self.status is not None:
+            self.status.config(text="Study plan change redone.", fg="black")
+        self._update_history_buttons()
 
     def set_cell(self, r, c, text):
         # Change one calendar cell and update its label on screen.
@@ -196,6 +294,11 @@ class CalendarView:
         hours = simpledialog.askinteger("Study plan", "Study hours per course:", parent=parent)
         if not hours:
             return
+        previous_calendar = [row[:] for row in self.calendar]
+        self.history_busy = True
+        self._update_history_buttons()
+        if self.plan_button is not None:
+            self.plan_button.config(state="disabled")
         self.clear_study()                              # free up old study cells before planning again
         self.status.config(text="Planning study time...", fg="black")
 
@@ -212,14 +315,26 @@ class CalendarView:
                 return
             reply = future.result()
             if "error" in reply:
+                self._restore_calendar(previous_calendar)
                 self.status.config(text=reply["error"], fg="red")
+                self.history_busy = False
+                if self.plan_button is not None:
+                    self.plan_button.config(state="normal")
+                self._update_history_buttons()
                 return
             self.add_study_to_calendar(reply["sessions"])   # show the plan in the calendar grid
+            if self.calendar != previous_calendar:
+                self.undo_history.append(previous_calendar)
+                self.redo_history.clear()
             missing = ", ".join(f"{course} needs {left}h more" for course, left in reply["unplaced"])
             if missing:
                 self.status.config(text=f"Not enough free time: {missing}", fg="red")
             else:
                 self.status.config(text="Study time added to your calendar.", fg="green")
+            self.history_busy = False
+            if self.plan_button is not None:
+                self.plan_button.config(state="normal")
+            self._update_history_buttons()
         check()
 
 class PlacementStack:
