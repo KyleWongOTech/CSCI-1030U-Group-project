@@ -45,7 +45,7 @@ def do_generate():
     new_cal = courseMaking.course_maker(data.calendar, data.ListOfCourses)
 
     # Print to terminal for debugging
-    view = ClassesFile.CalendarView(new_cal)
+    view = ClassesFile.CalendarView(new_cal, student_id=logged_in_student)
     view.print_grid()
 
     # Show in window
@@ -69,7 +69,7 @@ def do_generate_preferred():
         return
     if message != "":
         messagebox.showinfo("Preference Adjustment", message)
-    view = ClassesFile.CalendarView(new_cal)
+    view = ClassesFile.CalendarView(new_cal, student_id=logged_in_student)
     view.print_grid()
     view.show_window(root)
 

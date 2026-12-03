@@ -5,6 +5,8 @@ from concurrent.futures import ThreadPoolExecutor
 from collections import deque
 from tkinter import simpledialog
 
+import ScheduleManager
+
 # CONCURRENCY A small pool of background threads for the client
 CLIENT_POOL = ThreadPoolExecutor(max_workers=2)
 
@@ -54,8 +56,9 @@ class SchedulePreferences:
             self.priority = data["priority"]
 
 class CalendarView:
-    def __init__(self, user_calendar: list[list[str]]):
+    def __init__(self, user_calendar: list[list[str]], student_id=None):
         self.calendar = [row[:] for row in user_calendar]   # own copy, so study cells don't leak into other schedules
+        self.student_id = student_id
         self.colours = {}
         self.cells = {}      # (row, col) -> the Label showing that cell
         self.status = None   # message line under the calendar
@@ -83,23 +86,115 @@ class CalendarView:
         return self.colours[course_name]
 
     def show_window(self, parent: tk.Tk):
+        # Start the local manager only when the interactive calendar opens.
+        self.manager = ScheduleManager.ScheduleManager(self.student_id)
         window = tk.Toplevel(parent)
         window.title("Your Schedule")
         small_font = ("Arial", 8)
+        tk.Label(window, text="Schedule Manager", font=("Arial", 10, "bold")).grid(
+            row=0, column=0, columnspan=len(self.calendar[0]), sticky="W")
+        controls = tk.Frame(window)
+        controls.grid(row=1, column=0, columnspan=len(self.calendar[0]), sticky="EW")
+        tk.Button(controls, text="Save", command=lambda: self.save_schedule(window)).pack(side="left", expand=True, fill="x")
+        tk.Button(controls, text="Load", command=lambda: self.load_schedule(window)).pack(side="left", expand=True, fill="x")
+        tk.Button(controls, text="Undo", command=self.undo_schedule).pack(side="left", expand=True, fill="x")
+        tk.Button(controls, text="Redo", command=self.redo_schedule).pack(side="left", expand=True, fill="x")
+        tk.Button(controls, text="Check conflicts", command=lambda: self.check_schedule(window)).pack(
+            side="left", expand=True, fill="x")
         for r in range(len(self.calendar)):
             for c in range(len(self.calendar[r])):
                 cell = self.calendar[r][c].strip()
                 colour = "lightgrey" if (r == 0 or c == 0) else self.colour_for(cell)
                 label = tk.Label(window, text=cell, bg=colour, font=small_font, width=18, relief="ridge", bd=1)
-                label.grid(row=r, column=c, sticky="NSEW")
+                label.grid(row=r + 2, column=c, sticky="NSEW")
                 self.cells[(r, c)] = label
-        tk.Button(window, text="Close", command=window.destroy).grid(
-            row=len(self.calendar), column=0, columnspan=len(self.calendar[0]), sticky="EW")
+        tk.Button(window, text="Close", command=lambda: self.close_window(window)).grid(
+            row=len(self.calendar) + 2, column=0, columnspan=len(self.calendar[0]), sticky="EW")
         tk.Button(window, text="Plan study time", command=lambda: self.ask_study_plan(window)).grid(
-            row=len(self.calendar) + 1, column=0, columnspan=len(self.calendar[0]), sticky="EW")
+            row=len(self.calendar) + 3, column=0, columnspan=len(self.calendar[0]), sticky="EW")
         self.status = tk.Label(window, text="", font=small_font)
-        self.status.grid(row=len(self.calendar) + 2, column=0, columnspan=len(self.calendar[0]), sticky="W")
+        self.status.grid(row=len(self.calendar) + 4, column=0, columnspan=len(self.calendar[0]), sticky="W")
+        window.protocol("WM_DELETE_WINDOW", lambda: self.close_window(window))
         parent.wait_window(window)
+
+    def close_window(self, window):
+        self.manager.close()
+        window.destroy()
+
+    def _apply_calendar(self, calendar):
+        if (not isinstance(calendar, list) or len(calendar) != len(self.calendar)
+                or any(not isinstance(row, list) or len(row) != len(self.calendar[index])
+                       for index, row in enumerate(calendar))
+                or any(not isinstance(cell, str) for row in calendar for cell in row)):
+            self.status.config(text="Saved schedule has an invalid format.", fg="red")
+            return False
+
+        self.calendar = [row[:] for row in calendar]
+        for (r, c), label in self.cells.items():
+            cell = self.calendar[r][c].strip()
+            label.config(text=cell, bg="lightgrey" if r == 0 or c == 0 else self.colour_for(cell))
+        return True
+
+    def _poll_manager_task(self, future, parent, on_success):
+        def check():
+            if not parent.winfo_exists():
+                return
+            if not future.done():
+                parent.after(100, check)
+                return
+            try:
+                result = future.result()
+            except (OSError, ValueError, TypeError) as error:
+                self.status.config(text=f"Schedule manager error: {error}", fg="red")
+                return
+            on_success(result)
+        check()
+
+    def save_schedule(self, parent):
+        future = self.manager.save_schedule_async(self.calendar)
+        self._poll_manager_task(
+            future, parent,
+            lambda _result: self.status.config(text="Schedule saved.", fg="green"))
+
+    def load_schedule(self, parent):
+        future = self.manager.load_schedule_async()
+
+        def show_loaded(calendar):
+            if calendar is None:
+                self.status.config(text="No saved schedule found for this student.", fg="red")
+            elif self._apply_calendar(calendar):
+                self.manager.history.record_change(previous_calendar)
+                self.status.config(text="Schedule loaded.", fg="green")
+
+        previous_calendar = [row[:] for row in self.calendar]
+        self._poll_manager_task(future, parent, show_loaded)
+
+    def undo_schedule(self):
+        calendar = self.manager.history.undo(self.calendar)
+        if calendar is None:
+            self.status.config(text="Nothing to undo.", fg="black")
+        elif self._apply_calendar(calendar):
+            self.status.config(text="Schedule change undone.", fg="green")
+
+    def redo_schedule(self):
+        calendar = self.manager.history.redo(self.calendar)
+        if calendar is None:
+            self.status.config(text="Nothing to redo.", fg="black")
+        elif self._apply_calendar(calendar):
+            self.status.config(text="Schedule change restored.", fg="green")
+
+    def check_schedule(self, parent):
+        future = self.manager.check_calendar_async(self.calendar)
+
+        def show_check(result):
+            if not result.get("success"):
+                self.status.config(text=f"Could not check schedule: {result.get('error', 'unknown error')}", fg="red")
+            elif result["conflict_count"] == 0:
+                self.status.config(text="No schedule conflicts found.", fg="green")
+            else:
+                self.status.config(text=f"Schedule conflicts found: {result['conflict_count']}.", fg="red")
+
+        self._poll_manager_task(future, parent, show_check)
 
     def set_cell(self, r, c, text):
         # Change one calendar cell and update its label on screen.
@@ -196,6 +291,7 @@ class CalendarView:
         hours = simpledialog.askinteger("Study plan", "Study hours per course:", parent=parent)
         if not hours:
             return
+        self.manager.history.record_change(self.calendar)
         self.clear_study()                              # free up old study cells before planning again
         self.status.config(text="Planning study time...", fg="black")
 
