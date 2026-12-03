@@ -35,6 +35,7 @@ Milestone #3:
 | Name         | Data Structure       |  Algorithm  Strategy    | Socket  | Conccurency     |
 | :---         |:---            |:---               | :---         |:---            |
 |    Kyle      |  9fe3fe8   |   33da100    | 17e76d3 | 17e76d3  |  
-|    David     |                |                   |              |                | 
+|    David     |23940b5| 23940b5| 23940b5| 23940b5
 |    Mirah     |2b86138|2b86138|2b86138|2b86138| 
-|    Hafsa     |     |      |     |          | 
+|    Hafsa     |afd74d4|afd74d4|afd74d4|afd74d4|
+
